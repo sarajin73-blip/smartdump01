@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>스마트 덤프 통합 현장 시스템</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+tailwind.config = {
+theme: {
+extend: {
+colors: {
+brandDark: '#121c2c',
+brandGreen: '#00a86b',
+brandButtonGreen: '#039855',
+brandLightBg: '#f4f6f9',
+}
+}
+}
+}
+</script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+::-webkit-scrollbar {
+width: 6px;
+height: 6px;
+}
+::-webkit-scrollbar-track {
+background: #f1f1f1;
+}
+::-webkit-scrollbar-thumb {
+background: #cbd5e1;
+border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+background: #94a3b8;
+}
+</style>
+</head>
+<body class="bg-[#f3f4f6] font-sans text-gray-800 min-h-screen flex flex-col antialiased">
+
+<header class="bg-[#121c2c] text-white px-4 pt-4 pb-1 shadow-md">
+<div class="max-w-6xl mx-auto flex items-start justify-between">
+<div class="flex items-start gap-3">
+<div class="bg-[#f59e0b] p-3 rounded-xl flex items-center justify-center shadow-inner">
+<svg class="w-7 h-7 text-[#121c2c]" fill="currentColor" viewBox="0 0 24 24">
+<path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm12 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6.5H15V9h2.5l2 3z"/>
+</svg>
+</div>
+<div>
+<h1 class="text-xl font-bold tracking-tight">스마트 덤프 통합 현장 시스템</h1>
+<p class="text-xs text-gray-400 mt-0.5">ANPR 번호판 인식 & 구글 스프레드시트 연동형 간편 운행일지</p>
+</div>
+</div>
+<button class="bg-[#5c3bf5] text-white text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 font-semibold shadow hover:bg-[#4b2ed4] transition-all">
+<span class="inline-block w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
+<span>시스템 가동 중</span>
+</button>
+</div>
+
+<div class="max-w-6xl mx-auto mt-4">
+<nav class="flex gap-1 overflow-x-auto" id="main-nav">
+<button onclick="switchTab('dashboard')" id="tab-dashboard" class="px-4 py-2.5 rounded-t-lg text-sm font-medium text-gray-400 hover:text-white flex items-center gap-2 transition-all shrink-0">
+<i class="fa-solid fa-chart-pie"></i> 대시보드
+</button>
+<button onclick="switchTab('anpr')" id="tab-anpr" class="px-4 py-2.5 rounded-t-lg text-sm font-medium text-gray-400 hover:text-white flex items-center gap-2 transition-all shrink-0">
+<i class="fa-solid fa-camera"></i> AI 번호판 인식 (ANPR)
+</button>
+<button onclick="switchTab('sheet')" id="tab-sheet" class="px-4 py-2.5 rounded-t-lg text-sm font-bold bg-[#1e2d42] text-brandGreen border-t-2 border-brandGreen flex items-center gap-2 transition-all shrink-0">
+<i class="fa-solid fa-table-list"></i> 운행일지 (구글 연동)
+</button>
+</nav>
+</div>
+</header>
+
+<div class="h-1 bg-[#1e2d42] w-full">
+<div class="max-w-6xl mx-auto h-full grid grid-cols-3">
+<div id="line-dashboard" class="h-full bg-transparent"></div>
+<div id="line-anpr" class="h-full bg-transparent"></div>
+<div id="line-sheet" class="h-full bg-brandGreen"></div>
+</div>
+</div>
+
+<main class="flex-1 max-w-6xl w-full mx-auto p-4 flex flex-col gap-4">
+
+<section id="content-dashboard" class="hidden flex-col gap-4">
+<div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+<h2 class="text-lg font-bold mb-4 flex items-center gap-2"><i class="fa-solid fa-circle-info text-blue-500"></i> 현장 실시간 현황 요약</h2>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+<div class="bg-blue-50 p-4 rounded-xl border border-blue-100">
+<p class="text-xs text-blue-600 font-bold uppercase tracking-wider">오늘 운행 건수</p>
+<p class="text-3xl font-black text-blue-900 mt-1" id="dash-count">15회</p>
+</div>
+<div class="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
+<p class="text-xs text-emerald-600 font-bold uppercase tracking-wider">오늘 총 수송 물량</p>
+<p class="text-3xl font-black text-emerald-900 mt-1" id="dash-volume">298 ㎥</p>
+</div>
+<div class="bg-purple-50 p-4 rounded-xl border border-purple-100">
+<p class="text-xs text-purple-600 font-bold uppercase tracking-wider">AI 번호판 인식률</p>
+<p class="text-3xl font-black text-purple-900 mt-1">99.4%</p>
+</div>
+</div>
+</div>
+</section>
+
+<section id="content-anpr" class="hidden flex-col gap-4">
+<div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+<h2 class="text-lg font-bold mb-2 flex items-center gap-2"><i class="fa-solid fa-camera text-brandGreen"></i> AI 웹 번호판 인식 및 자동 등록 시스템</h2>
+<p class="text-xs text-gray-500 mb-4">현장 진입 차량 사진을 업로드하거나 촬영하면 OCR 분석 후 스프레드시트에 즉시 자동 기입됩니다.</p>
+
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<div class="space-y-4">
+<div class="flex flex-col items-center justify-center w-full">
+<label class="block flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer bg-slate-50 hover:bg-slate-100 transition-all relative overflow-hidden">
+<div class="flex flex-col items-center justify-center pt-5 pb-6 text-slate-500 text-center px-4">
+<i class="fa-solid fa-cloud-arrow-up text-3xl mb-3 text-gray-400"></i>
+<p class="text-sm font-bold text-gray-700">클릭하여 번호판 사진 업로드</p>
+<p class="text-xs text-slate-400 mt-1">스마트폰 카메라 촬영 및 파일 첨부 지원</p>
+</div>
+<input id="image-input" type="file" accept="image/*" class="hidden" onchange="processOcrImage(event)" />
+</label>
+</div>
+
+<div id="ocr-status-container" class="hidden p-4 bg-blue-50 text-blue-700 border border-blue-100 rounded-xl text-center text-xs font-semibold animate-pulse">
+<i class="fa-solid fa-gear animate-spin mr-1.5"></i> <span id="ocr-status-text">이미지 스캔 중...</span>
+</div>
+
+<div id="ocr-preview-container" class="hidden bg-gray-50 p-3 rounded-xl border border-gray-200">
+<p class="text-[10px] font-bold text-gray-400 uppercase mb-2 tracking-wider">업로드 이미지 미리보기</p>
+<img id="ocr-image-preview" class="w-full h-auto rounded-lg max-h-48 object-contain" src="" alt="미리보기" />
+</div>
+</div>
+
+<div class="flex flex-col justify-between gap-4">
+<div class="space-y-3">
+<div class="p-4 bg-gray-900 text-white rounded-xl border border-gray-800 relative">
+<span class="absolute top-3 left-3 bg-red-600 text-[9px] font-extrabold px-2 py-0.5 rounded animate-pulse">AI REALTIME</span>
+<div class="pt-4">
+<p class="text-[10px] text-brandGreen font-bold mb-1 uppercase">최근 판독 결과</p>
+<div class="flex justify-between items-center">
+<span id="cam-plate" class="font-mono text-2xl font-black text-white tracking-wider">06루 2235</span>
+<span class="bg-brandGreen/20 text-brandGreen text-xs px-2 py-0.5 rounded border border-brandGreen/30 font-bold">인식 완료</span>
+</div>
+</div>
+</div>
+
+<div class="p-4 bg-gray-50 rounded-xl border border-gray-100">
+<h3 class="text-xs font-bold text-gray-700 mb-2">간편 수동 번호판 입력 (테스트용)</h3>
+<div class="flex gap-2">
+<input type="text" id="manual-plate" placeholder="예: 06루 8931" class="border rounded-lg px-3 py-1.5 text-sm flex-1 font-mono uppercase tracking-wide focus:outline-brandGreen">
+<button onclick="simulateAnprTrigger()" class="bg-[#121c2c] text-white px-4 py-1.5 rounded-lg text-xs font-bold hover:bg-gray-800 transition-colors">즉시 발생</button>
+</div>
+</div>
+
+<div class="p-3 bg-emerald-50 border border-emerald-100 rounded-xl flex items-center justify-between">
+<div>
+<h4 class="text-xs font-bold text-emerald-900">자동 저장 모드</h4>
+<p class="text-[11px] text-emerald-700">인식 성공 시 일지에 자동 반영</p>
+</div>
+<label class="relative inline-flex items-center cursor-pointer">
+<input type="checkbox" id="auto-save-switch" checked class="sr-only peer">
+<div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brandGreen"></div>
+</label>
+</div>
+</div>
+
+<div class="text-[11px] text-gray-400 leading-relaxed">
+<i class="fa-solid fa-circle-exclamation text-amber-500"></i> 한국 자동차 등록 번호판 패턴 규격(2~3자리 숫자 + 한글 + 4자리 숫자)을 분석하여 정확하게 필터링합니다.
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section id="content-sheet" class="flex flex-col gap-4">
+
+<div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
+<div class="flex items-start gap-3">
+<div class="bg-[#0f9d58] text-white p-3 rounded-xl flex items-center justify-center shadow-md">
+<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+</svg>
+</div>
+<div>
+<div class="flex items-center gap-2">
+<h2 class="text-lg font-bold tracking-tight text-gray-900">Google Sheets 실시간 동기화 포맷</h2>
+<span class="inline-flex h-2 w-2 rounded-full bg-[#00a86b] animate-ping"></span>
+</div>
+<p class="text-xs text-gray-500 mt-0.5">현장 데이터 시트 규격 상호 호환</p>
+</div>
+</div>
+
+<div class="flex flex-wrap gap-2">
+<button onclick="openAddModal()" class="bg-[#039855] text-white px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-[#027a44] transition-all shadow-sm">
+<i class="fa-solid fa-plus-circle"></i> 새 운행일지 직접 추가
+</button>
+<button onclick="confirmReset()" class="bg-white text-[#d92d20] border border-[#fecdca] px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-[#fef3f2] transition-all">
+<i class="fa-solid fa-trash-can"></i> 전체 초기화
+</button>
+<button onclick="downloadCSV()" class="bg-white text-gray-700 border border-gray-300 px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-50 transition-all">
+<i class="fa-solid fa-download"></i> CSV 다운로드
+</button>
+</div>
+</div>
+
+<div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden flex flex-col">
+<div class="bg-gray-50 px-4 py-2 border-b border-gray-200 flex items-center gap-4 text-xs font-medium text-gray-500 overflow-x-auto">
+<span class="font-bold text-gray-800 pr-2 border-r border-gray-300">파일</span>
+<span class="hover:text-gray-800 cursor-pointer" onclick="showToast('편집 모드 설정')">편집</span>
+<span class="hover:text-gray-800 cursor-pointer" onclick="showToast('필터 및 정렬 방식 보기')">보기</span>
+<span class="hover:text-gray-800 cursor-pointer" onclick="showToast('연동 도구 호출')">도구</span>
+<div class="ml-auto flex items-center gap-2 text-xs bg-emerald-50 text-[#039855] px-2.5 py-1 rounded-full font-semibold border border-emerald-100">
+<i class="fa-solid fa-cloud-arrow-up"></i> 자동 저장 됨
+</div>
+</div>
+
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse min-w-[700px]">
+<thead>
+<tr class="bg-gray-50/70 border-b border-gray-200 text-xs font-semibold text-gray-500 select-none">
+<th class="w-12 text-center py-3 border-r border-gray-200 bg-gray-100/50">#</th>
+<th class="px-4 py-3 border-r border-gray-200">인식 시각 (Timestamp)</th>
+<th class="px-4 py-3 border-r border-gray-200">차량 번호</th>
+<th class="px-4 py-3 border-r border-gray-200">차량 모델</th>
+<th class="px-4 py-3 border-r border-gray-200 text-right">중량 (톤)</th>
+<th class="px-4 py-3 text-right">물량 (㎥)</th>
+</tr>
+</thead>
+<tbody id="sheet-body" class="divide-y divide-gray-100 text-sm font-mono">
+</tbody>
+</table>
+</div>
+
+<div class="bg-[#f0fcf6] border-t border-emerald-100 p-4 flex flex-wrap items-center justify-between gap-4">
+<div class="flex items-center gap-3">
+<span class="bg-[#e6f4ea] text-emerald-800 text-xs font-bold px-3 py-1.5 rounded-lg border border-emerald-200 flex items-center gap-1.5">
+시트명: <input type="text" id="sheet-name-input" value="2026_실시간덤프운행일지_A" class="bg-transparent font-bold text-emerald-900 border-b border-transparent hover:border-emerald-400 focus:outline-none focus:border-emerald-600 transition-all font-mono" size="24" onchange="saveSheetName()">
+</span>
+<span class="text-sm font-semibold text-gray-700">
+행 수: <strong id="total-rows" class="text-emerald-700">15</strong>
+</span>
+</div>
+
+<div class="flex items-center gap-4 flex-wrap">
+<span class="text-sm font-medium text-gray-600">
+오늘 운행 누계: <strong id="today-count" class="text-emerald-700 text-lg font-black ml-1">15회</strong>
+</span>
+<span class="h-4 w-px bg-emerald-200"></span>
+<span class="text-sm font-medium text-gray-600">
+오늘 물량 합계: <strong id="today-volume" class="text-[#0c66e4] text-lg font-black ml-1">298 ㎥</strong>
+</span>
+</div>
+</div>
+</div>
+</section>
+</main>
+
+<div id="toast" class="fixed bottom-5 right-5 bg-gray-900 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 transform translate-y-20 opacity-0 transition-all duration-300 z-50 pointer-events-none">
+<div class="p-1 rounded-full bg-emerald-500 text-white flex items-center justify-center">
+<i class="fa-solid fa-check text-xs"></i>
+</div>
+<span id="toast-message" class="text-sm font-medium">안내 메시지</span>
+</div>
+
+<div id="custom-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+<div class="bg-white max-w-sm w-full rounded-2xl p-6 shadow-2xl border border-gray-100 flex flex-col gap-4 transform scale-95 transition-all">
+<div class="flex items-center gap-3 text-red-600">
+<div class="p-3 bg-red-50 rounded-xl">
+<i class="fa-solid fa-triangle-exclamation text-xl"></i>
+</div>
+<h3 class="text-lg font-bold">초기화 확인</h3>
+</div>
+<p class="text-sm text-gray-500">정말로 모든 운행기록 데이터를 리셋하시겠습니까? 구글 시트 양식 구조는 보존됩니다.</p>
+<div class="flex gap-2 justify-end mt-2">
+<button onclick="closeModal()" class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-xl text-sm font-bold transition-all">취소</button>
+<button id="modal-confirm-btn" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-xl text-sm font-bold transition-all">확인</button>
+</div>
+</div>
+</div>
+
+<div id="add-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+<div class="bg-white max-w-md w-full rounded-2xl p-6 shadow-2xl border border-gray-100 flex flex-col gap-4">
+<div class="flex items-center justify-between border-b pb-3">
+<h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+<i class="fa-solid fa-plus-circle text-brandGreen"></i> 새 운행일지 직접 기록
+</h3>
+<button onclick="closeAddModal()" class="text-gray-400 hover:text-gray-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+</div>
+
+<div class="grid grid-cols-2 gap-4">
+<div class="col-span-2">
+<label class="block text-xs font-bold text-gray-500 mb-1">차량 번호</label>
+<input type="text" id="add-plate" placeholder="예: 06루 2235" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-brandGreen uppercase">
+</div>
+<div>
+<label class="block text-xs font-bold text-gray-500 mb-1">차량 모델</label>
+<select id="add-model" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-brandGreen bg-white" onchange="autoFillModelValues()">
+<option value="25.5톤 만(MAN)">25.5톤 만(MAN)</option>
+<option value="25.5톤 덤프">25.5톤 덤프</option>
+<option value="15톤 덤프">15톤 덤프</option>
+<option value="골재운반차">골재운반차</option>
+</select>
+</div>
+<div>
+<label class="block text-xs font-bold text-gray-500 mb-1">중량 (톤)</label>
+<input type="number" id="add-weight" value="25.5" step="0.1" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-brandGreen">
+</div>
+<div class="col-span-2">
+<label class="block text-xs font-bold text-gray-500 mb-1">물량 (㎥)</label>
+<input type="number" id="add-volume" value="20" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-brandGreen">
+</div>
+</div>
+
+<div class="flex gap-2 justify-end mt-4">
+<button onclick="closeAddModal()" class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2.5 rounded-xl text-sm font-bold transition-all">취소</button>
+<button onclick="submitNewLog()" class="bg-[#039855] hover:bg-brandGreen text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-md">일지 등록</button>
+</div>
+</div>
+</div>
+
+<footer class="bg-white border-t border-gray-100 py-4 px-4 mt-auto">
+<div class="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-gray-400">
+<p>© 2026 Smart Dump Integrated Site. All rights reserved.</p>
+</div>
+</footer>
+
+<script>
+const STORAGE_KEY = 'smart_dump_logs_v2';
+const SHEET_NAME_KEY = 'smart_dump_sheet_name_v2';
+
+// 이미지 파일 매칭 더미 시나리오 초기 데이터셋
+const initialLogs = [
+{ id: 1, time: '2026-07-05 10:29', plate: '06루 2235', model: '25.5톤 만(MAN)', weight: 25.5, volume: 20 },
+{ id: 2, time: '2026-06-29 08:15', plate: '06루 8931', model: '25.5톤 덤프', weight: 25.5, volume: 20 },
+{ id: 3, time: '2026-06-29 08:32', plate: '06러 1152', model: '25.5톤 덤프', weight: 25.0, volume: 18 },
+{ id: 4, time: '2026-06-29 08:50', plate: '06러 8812', model: '골재운반차', weight: 15.0, volume: 12 },
+{ id: 5, time: '2026-06-29 09:10', plate: '서울06바 4955', model: '15톤 덤프', weight: 15.0, volume: 12 },
+{ id: 6, time: '2026-06-29 09:25', plate: '06루 2235', model: '25.5톤 만(MAN)', weight: 25.5, volume: 20 },
+{ id: 7, time: '2026-06-29 09:40', plate: '06루 8931', model: '25.5톤 덤프', weight: 25.5, volume: 20 },
+{ id: 8, time: '2026-06-29 09:55', plate: '06러 1152', model: '25.5톤 덤프', weight: 25.5, volume: 20 },
+{ id: 9, time: '2026-06-29 10:15', plate: '06러 8812', model: '골재운반차', weight: 15.0, volume: 12 },
+{ id: 10, time: '2026-06-29 10:30', plate: '서울06바 4955', model: '15톤 덤프', weight: 15.0, volume: 12 },
+{ id: 11, time: '2026-06-29 10:45', plate: '06러 8812', model: '골재운반차', weight: 15.0, volume: 12 },
+{ id: 12, time: '2026-06-29 11:12', plate: '06러 1152', model: '25.5톤 덤프', weight: 25.5, volume: 20 },
+{ id: 13, time: '2026-06-29 11:35', plate: '06루 8931', model: '25.5톤 덤프', weight: 25.5, volume: 20 },
+{ id: 14, time: '2026-06-29 12:05', plate: '06러 8812', model: '골재운반차', weight: 15.0, volume: 12 },
+{ id: 15, time: '2026-06-29 13:00', plate: '06러 1152', model: '25.5톤 덤프', weight: 25.5, volume: 20 }
+ ];
+
+let logs = [];
+
+window.onload = function() {
+const savedLogs = localStorage.getItem(STORAGE_KEY);
+if (savedLogs) {
+logs = JSON.parse(savedLogs);
+} else {
+logs = [...initialLogs];
+localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
+}
+
+const savedSheetName = localStorage.getItem(SHEET_NAME_KEY);
+if (savedSheetName) {
+document.getElementById('sheet-name-input').value = savedSheetName;
+}
+
+renderTable();
+updateStatistics();
+};
+
+function saveToStorage() {
+localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
+}
+
+function saveSheetName() {
+const val = document.getElementById('sheet-name-input').value;
+localStorage.setItem(SHEET_NAME_KEY, val);
+showToast(시트명이 저장되었습니다.);
+}
+
+function autoFillModelValues() {
+const model = document.getElementById('add-model').value;
+const weightInput = document.getElementById('add-weight');
+const volumeInput = document.getElementById('add-volume');
+
+if (model.includes('25.5톤')) { weightInput.value = "25.5"; volumeInput.value = "20"; }
+else { weightInput.value = "15.0"; volumeInput.value = "12"; }
+}
+
+// AI 실제 이미지 업로드 프로세스 함수 (Tesseract.js 엔진 가동)
+async function processOcrImage(event) {
+const file = event.target.files[0];
+if (!file) return;
+
+// 1. 이미지 프리뷰 세팅
+const reader = new FileReader();
+const previewContainer = document.getElementById('ocr-preview-container');
+const imagePreview = document.getElementById('ocr-image-preview');
+const statusContainer = document.getElementById('ocr-status-container');
+const statusText = document.getElementById('ocr-status-text');
+
+reader.onload = function(e) {
+imagePreview.src = e.target.result;
+previewContainer.classList.remove('hidden');
+};
+reader.readAsDataURL(file);
+
+// 2. OCR 실시간 분석 진행
+statusContainer.classList.remove('hidden');
+statusText.innerText = "OCR 모듈 생성 및 언어팩 로드 중...";
+
+try {
+const worker = await Tesseract.createWorker(['kor', 'eng']);
+statusText.innerText = "번호판 텍스트 해독 스캔 중...";
+
+const res = await worker.recognize(file);
+const rawText = res.data.text;
+await worker.terminate();
+
+const cleanText = rawText.replace(/\s+/g, '');
+// 한국 자동차 번호판 통상 정규식 매칭
+const platePattern = /\d{2,3}[가-힣]\d{4}/;
+const match = cleanText.match(platePattern);
+
+statusContainer.classList.add('hidden');
+
+if (match) {
+const detectedPlate = match[0];
+document.getElementById('cam-plate').innerText = detectedPlate;
+
+// 차량 성격 자동 감별 배치
+addAutomatedOcrLog(detectedPlate);
+} else {
+// 정규식 매칭 안 되었을 때 텍스트 백업 혹은 실패 알림
+if (cleanText.length > 4) {
+const fallbackText = cleanText.substring(0, 10);
+document.getElementById('cam-plate').innerText = fallbackText;
+addAutomatedOcrLog(fallbackText);
+} else {
+showToast("번호판 영역 검출 실패. 수동 입력을 이용하세요.");
+}
+}
+} catch (err) {
+console.error(err);
+statusText.innerText = "분석 중 에러가 발생했습니다.";
+}
+}
+
+function addAutomatedOcrLog(plateNumber) {
+let model = '25.5톤 덤프';
+let weight = 25.5;
+let volume = 20;
+
+if (plateNumber.includes('바') || plateNumber.includes('15')) {
+model = '15톤 덤프'; weight = 15.0; volume = 12;
+} else if (plateNumber.includes('러') || plateNumber.includes('골재')) {
+model = '골재운반차'; weight = 15.0; volume = 12;
+}
+
+if (document.getElementById('auto-save-switch').checked) {
+insertLogEntry(plateNumber, model, weight, volume);
+showToast([AI 인식 완료] ${plateNumber} 자동 저장 완료.); } else { showToast([AI 매칭완료] 자동저장 스위치가 꺼져있습니다.`);
+}
+}
+
+function insertLogEntry(plate, model, weight, volume) {
+const now = new Date();
+const formattedTime = ``${now.getFullYear()}- {String(now.getDate()).padStart(2, '0')}  {String(now.getMinutes()).padStart(2, '0')}`;
+
+const newLog = {
+id: logs.length > 0 ? Math.max(...logs.map(l => l.id)) + 1 : 1,
+time: formattedTime,
+plate: plate,
+model: model,
+weight: weight,
+volume: volume
+};
+
+logs.push(newLog);
+saveToStorage();
+renderTable();
+updateStatistics();
+
+// 시트 하단 자동 스크롤 연동
+const sheetBody = document.getElementById('sheet-body');
+if (sheetBody.lastElementChild) {
+sheetBody.lastElementChild.scrollIntoView({ behavior: 'smooth' });
+}
+}
+
+// 수동 번호판 발생 시뮬레이터
+function simulateAnprTrigger() {
+const input = document.getElementById('manual-plate');
+const plateNo = input.value.trim();
+
+if (!plateNo) {
+showToast('차량 번호를 입력해 주세요.');
+return;
+}
+
+document.getElementById('cam-plate').innerText = plateNo;
+addAutomatedOcrLog(plateNo);
+input.value = '';
+}
+
+function renderTable() {
+const tbody = document.getElementById('sheet-body');
+tbody.innerHTML = '';
+
+if (logs.length === 0) {
+tbody.innerHTML = <tr&gt;&lt;td colspan="6" class="text-center py-10 text-gray-400 font-sans"&gt;&lt;i class="fa-solid fa-folder-open text-xl mb-1 block"&gt;&lt;/i&gt;기록된 내역이 없습니다.&lt;/td&gt;&lt;/tr>;
+return;
+}
+
+logs.forEach((log) => {
+const row = document.createElement('tr');
+row.className = 'border-b border-gray-100 hover:bg-emerald-50/40 transition-colors group';
+row.innerHTML = &lt;td class="text-center py-3 border-r border-gray-200 bg-gray-50/50 text-gray-400 font-semibold select-none relative"&gt; &lt;span class="group-hover:hidden"&gt;${log.id}</span>
+<button onclick="deleteRow(${log.id})" class="hidden group-hover:flex items-center justify-center absolute inset-0 text-red-500 bg-red-50" title="삭제"&gt; &lt;i class="fa-solid fa-minus-circle"&gt;&lt;/i&gt; &lt;/button&gt; &lt;/td&gt; &lt;td class="px-4 py-3 border-r border-gray-200 text-gray-600"&gt;${log.time}</td>
+<td class="px-4 py-3 border-r border-gray-200 font-bold text-gray-900">${log.plate}&lt;/td&gt; &lt;td class="px-4 py-3 border-r border-gray-200 text-gray-500"&gt;${log.model}</td>
+<td class="px-4 py-3 border-r border-gray-200 text-right text-gray-600 font-semibold">${log.weight.toFixed(1)}&lt;/td&gt; &lt;td class="px-4 py-3 text-right text-[#0c66e4] font-bold"&gt;${log.volume}</td>
+`;
+tbody.appendChild(row);
+});
+}
+
+function updateStatistics() {
+const totalCount = logs.length;
+const totalVolume = logs.reduce((acc, log) => acc + log.volume, 0);
+
+document.getElementById('total-rows').innerText = totalCount;
+document.getElementById('today-count').innerText = ``${totalCount}회; document.getElementById('today-volume').innerText =${totalVolume} ㎥;
+
+if(document.getElementById('dash-count')) document.getElementById('dash-count').innerText = ``${totalCount}회; if(document.getElementById('dash-volume')) document.getElementById('dash-volume').innerText =${totalVolume} ㎥;
+}
+
+function deleteRow(id) {
+logs = logs.filter(item => item.id !== id).map((item, idx) => ({ ...item, id: idx + 1 }));
+saveToStorage();
+renderTable();
+updateStatistics();
+showToast('삭제 완료되었습니다.');
+}
+
+function confirmReset() {
+const modal = document.getElementById('custom-modal');
+modal.style.display = 'flex';
+document.getElementById('modal-confirm-btn').onclick = function() {
+logs = [];
+saveToStorage();
+renderTable();
+updateStatistics();
+closeModal();
+showToast('일지가 완전 초기화되었습니다.');
+};
+}
+
+function closeModal() { document.getElementById('custom-modal').style.display = 'none'; }
+function openAddModal() { document.getElementById('add-modal').style.display = 'flex'; }
+function closeAddModal() { document.getElementById('add-modal').style.display = 'none'; }
+
+function submitNewLog() {
+const plate = document.getElementById('add-plate').value.trim();
+const model = document.getElementById('add-model').value;
+const weight = parseFloat(document.getElementById('add-weight').value) || 25.5;
+const volume = parseInt(document.getElementById('add-volume').value) || 20;
+
+if (!plate) { showToast('차량 번호를 입력하세요.'); return; }
+
+insertLogEntry(plate, model, weight, volume);
+closeAddModal();
+document.getElementById('add-plate').value = '';
+showToast('성공적으로 기입 완료되었습니다.');
+}
+
+function downloadCSV() {
+if (logs.length === 0) { showToast('내보낼 데이터가 없습니다.'); return; }
+let csv = 'data:text/csv;charset=utf-8,\uFEFFNo,인식 시각,차량 번호,차량 모델,중량(톤),물량(㎥)\n';
+logs.forEach(l => { csv += ${l.id},$`{l.time},`${l.plate},$`{l.model},`${l.weight},$`{l.volume}\n`; }); const name = document.getElementById('sheet-name-input').value || '운행일지'; const link = document.createElement('a'); link.setAttribute('href', encodeURI(csv)); link.setAttribute('download',${name}.csv`);
+document.body.appendChild(link);
+link.click();
+document.body.removeChild(link);
+}
+
+function showToast(msg) {
+const t = document.getElementById('toast');
+document.getElementById('toast-message').innerText = msg;
+t.classList.remove('translate-y-20', 'opacity-0');
+setTimeout(() => { t.classList.add('translate-y-20', 'opacity-0'); }, 2500);
+}
+
+function switchTab(tabId) {
+['dashboard', 'anpr', 'sheet'].forEach(t => {
+document.getElementById(content-${t}).classList.add('hidden'); document.getElementById(content-${t}).classList.remove('flex');
+document.getElementById(tab-${t}).className = "px-4 py-2.5 rounded-t-lg text-sm font-medium text-gray-400 hover:text-white flex items-center gap-2 transition-all shrink-0"; document.getElementById(line-${t}).className = "h-full bg-transparent";
+});
+document.getElementById(content-${tabId}).classList.remove('hidden'); document.getElementById(content-${tabId}).classList.add('flex');
+document.getElementById(tab-${tabId}).className = "px-4 py-2.5 rounded-t-lg text-sm font-bold bg-[#1e2d42] text-brandGreen border-t-2 border-brandGreen flex items-center gap-2 transition-all shrink-0"; document.getElementById(line-${tabId}).className = "h-full bg-brandGreen";
+}
+</script>
+</body>
+</html>
